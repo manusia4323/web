@@ -1,0 +1,18 @@
+# Cek container running
+docker compose ps
+
+# Cek isi database
+docker compose exec db mysql -u labuser -plabpass labdb -e "SELECT * FROM users;"
+docker compose exec db mysql -u labuser -plabpass labdb -e "SELECT * FROM products;"
+
+# Cek struktur tabel
+docker compose exec db mysql -u labuser -plabpass labdb -e "DESCRIBE users;"
+
+# Cek isi web root (harusnya hanya file app/)
+docker compose exec web ls -la /var/www/html/
+
+# Cek ekstensi mysqli terinstall
+docker compose exec web php -m | grep mysqli
+
+# Cek environment container web (lihat kredensial)
+docker compose exec web env

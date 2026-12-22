@@ -1,24 +1,97 @@
+# ============================================================
+# docker-compose.yml
+# Resep infrastruktur: 2 container (db + web)
+# Jalankan: docker compose up --build -d
+# Reset total: docker compose down -v
+# ============================================================
+
 services:
+  # ----------------------------------------------------------
+  # SERVICE 1: db — container MySQL
+  # Nama "db" menjadi hostname di network Docker.
+  # Dari container web, PHP konek ke "db:3306".
+  # ----------------------------------------------------------
   db:
+    # Image siap pakai dari Docker Hub.
+    # Format: nama:versi. "mysql:8.0" = image resmi MySQL versi 8.0.
+    # Tidak ada "build:", jadi Docker mengunduh image ini.
     image: mysql:8.0
+
+    # Variabel lingkungan yang disuntikkan ke container.
+    # Image MySQL membaca ini saat inisialisasi pertama (volume kosong).
     environment:
+      # Password user root (super admin MySQL). WAJIB ada.
+      # Tanpa ini, container MySQL menolak start.
       MYSQL_ROOT_PASSWORD: rootpass
+
+      # Nama database yang otomatis dibuat: labdb.
+      # Harus sama dengan DB_NAME di service web.
       MYSQL_DATABASE: labdb
+
+      # Nama user biasa (bukan root) yang otomatis dibuat: labuser.
+      # Prinsip least privilege: aplikasi tidak pakai root.
+      # Tidak boleh bernilai "root" — image MySQL menolak.
       MYSQL_USER: labuser
+
+      # Password untuk labuser. WAJIB ada jika MYSQL_USER diisi.
+      # Harus sama dengan DB_PASS di service web.
       MYSQL_PASSWORD: labpass
+
+    # Mount volume: file dari host dipasang ke path di container.
+    # Format: <path host>:<path container>
     volumes:
-      - ./init.sql:/dockerok-entrypoint-initdb.d/init.sql
+      # ./init.sql = file init.sql di direktori host (direktori proyek).
+      # /docker-entrypoint-initdb.d/init.sql = direktori khusus image MySQL.
+      # Semua file .sql/.sh di direktori itu dijalankan OTOMATIS
+      # saat database pertama kali diinisialisasi (volume kosong).
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql
+
+    # Publish port: buka port di host, teruskan ke port di container.
+    # Format: "<port host>:<port container>"
     ports:
+      # 3306 di host → 3306 di container MySQL.
+      # Artinya: dari mesin Anda bisa konek ke localhost:3306.
+      # Ini SENGAJA untuk verifikasi manual saat pentest.
+      # Di produksi, ini temuan: database terekspos ke host.
       - "3306:3306"
 
+  # ----------------------------------------------------------
+  # SERVICE 2: web — container Apache + PHP
+  # Nama "web" menjadi hostname di network Docker.
+  # ----------------------------------------------------------
   web:
+    # "build: ." = jangan pakai image siap pakai;
+    # bangun image sendiri dari Dockerfile di direktori saat ini (.).
+    # Docker mencari file bernama "Dockerfile" di direktori itu.
     build: .
+
+    # Publish port: 8080 di host → 80 di container Apache.
+    # Browser: http://localhost:8080 → Apache di container port 80.
+    # Kenapa 8080? Port 80 di host mungkin sudah dipakai;
+    # port <1024 di Linux butuh privilege root.
     ports:
       - "8080:80"
+
+    # Urutan start: start container db dulu, baru web.
+    # HANYA urutan start, BUKAN "tunggu MySQL siap menerima koneksi".
+    # MySQL butuh beberapa detik inisialisasi; PHP bisa gagal
+    # jika langsung konek di detik pertama.
+    # Untuk lab ini OK karena request manual setelah container up.
     depends_on:
       - db
+
+    # Variabel lingkungan yang disuntikkan ke container web.
+    # Dibaca oleh kode PHP lewat getenv().
     environment:
+      # Hostname MySQL di network Docker = nama service "db".
+      # Harus "db", BUKAN "localhost" (localhost = container web sendiri).
       DB_HOST: db
+
+      # User MySQL yang dipakai PHP. Harus sama dengan MYSQL_USER.
       DB_USER: labuser
+
+      # Password user MySQL yang dipakai PHP. Harus sama dengan MYSQL_PASSWORD.
       DB_PASS: labpass
+
+      # Nama database yang dipakai PHP. Harus sama dengan MYSQL_DATABASE.
       DB_NAME: labdb
